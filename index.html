@@ -16,9 +16,9 @@
     <button id="flip" title="Flip board (F)">Flip</button>
     <button id="sound" title="Move sound (M)" aria-pressed="true">Sound</button>
     <button id="engineToggle" title="Stockfish analysis (E)" aria-pressed="true">Engine</button>
-    <button id="bestToggle" aria-keyshortcuts="B" title="Show the engine's best move (B)">Best</button>
+    <button id="bestToggle" type="button" aria-keyshortcuts="B" aria-label="Best · On" title="Best · On (B)">Best <span class="opp-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0Z" fill="currentColor"/></svg></span></button>
     <button id="bestReview" type="button" aria-keyshortcuts="A" aria-label="After · Disabled" title="After · Disabled (A)">After <span aria-hidden="true">??</span></button>
-    <button id="altToggle" aria-keyshortcuts="2" title="Show the 2nd and 3rd best moves and what they cost (2)">2nd/3rd</button>
+    <button id="altToggle" type="button" aria-keyshortcuts="2" aria-label="2nd/3rd · On" title="2nd/3rd · On (2)">2nd/3rd <span class="opp-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0Z" fill="currentColor"/></svg></span></button>
     <button id="tacticsToggle" title="Show position badges and tactical moves on the board (T). Pick which ones in Analysis settings.">Tactics</button>
     <button id="legendToggle" type="button" popovertarget="legend" hidden>Legend</button>
     <div id="legend" class="legend" popover>
@@ -86,8 +86,20 @@
       <summary><span class="t">Analysis settings</span></summary>
       <div class="sec-body">
       <label><input type="checkbox" data-opt="bar"> Advantage bar</label>
-      <label><input type="checkbox" data-opt="arrow"> Best-move arrow</label>
-      <label><input type="checkbox" data-opt="alts"> 2nd and 3rd best moves (with eval drop)</label>
+      <label>Best-move arrow
+        <select data-opt="arrow">
+          <option value="off">Off</option>
+          <option value="on">Both sides</option>
+          <option value="opponent">Opponent only</option>
+        </select>
+      </label>
+      <label>2nd & 3rd best moves
+        <select data-opt="alts">
+          <option value="off">Off</option>
+          <option value="on">Both sides</option>
+          <option value="opponent">Opponent only</option>
+        </select>
+      </label>
       <label><input type="checkbox" data-opt="lines"> Engine lines</label>
       <label><input type="checkbox" data-opt="symbols"> Move symbols (!! ! ★ !? ?! ? ??)</label>
       <label><input type="checkbox" data-opt="worst"> Blunder previews</label>

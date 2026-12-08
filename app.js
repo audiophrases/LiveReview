@@ -20,7 +20,9 @@ const SOUND_KEY = 'livewatch.sound';
 const BLIND_KEY = 'livewatch.blind';
 const OPTS_KEY = 'livewatch.opts';
 const BEST_REVIEW_MODES = ['Disabled', 'All my moves', 'My slips', 'My blunders'];
-const LIVE_MOVE_OPTIONS = ['arrow', 'alts', 'lines'];
+const MOVE_HINT_MODES = ['on', 'off', 'opponent'];
+const MOVE_HINT_LABELS = { on: 'On', off: 'Off', opponent: 'Opponent only' };
+const MOVE_HINT_OPTIONS = ['arrow', 'alts'];
 const SWEEP_DEPTH = 12;  // every position, two lines, for the move symbols
 const SWEEP_LINES = 2;
 const ANALYSABLE = ['standard', 'fromPosition', 'chess960'];
@@ -69,7 +71,7 @@ const state = {
   blind: false,
   analysis: true,
   opts: {
-    bar: true, arrow: true, alts: true, lines: true, symbols: true, worst: true, bestReview: 'Disabled',
+    bar: true, arrow: 'on', alts: 'on', lines: true, symbols: true, worst: true, bestReview: 'Disabled',
     tactics: false, tMate: true, tUndefended: true, tPinned: true, tCheckable: true, tQueen: true, tCapture: false,
     tFork: true, tPin: true, tSkewer: true, tDiscovered: true, tPressure: true, tRemoval: true, tZwischen: true,
     threats: false, depth: 18, multipv: 3,
@@ -80,6 +82,9 @@ try {
   state.sound = localStorage.getItem(SOUND_KEY) !== 'off';
   const saved = JSON.parse(localStorage.getItem(OPTS_KEY) || '{}') || {};
   Object.assign(state.opts, saved);
+  for (const option of MOVE_HINT_OPTIONS) {
+    state.opts[option] = normalizeHintMode(saved[option], state.opts[option]);
+  }
   // Older saves could keep live hints switched on underneath post-move review.
   setOption('bestReview', BEST_REVIEW_MODES.includes(saved.bestReview) ? saved.bestReview : 'Disabled');
   // Carry the old arrow preferences into their replacement position badges.
@@ -91,11 +96,29 @@ try {
   for (const retired of ['tHanging', 'tTrade', 'tCheck']) delete state.opts[retired];
 } catch { /* optional */ }
 
+function normalizeHintMode(value, fallback = 'on') {
+  if (value === true) return 'on';
+  if (value === false) return 'off';
+  return MOVE_HINT_MODES.includes(value) ? value : fallback;
+}
+
+function nextHintMode(name) {
+  const current = state.opts[name];
+  if (state.opts.bestReview !== 'Disabled') {
+    return current === 'opponent' ? 'off' : 'opponent';
+  }
+  const index = MOVE_HINT_MODES.indexOf(current);
+  return MOVE_HINT_MODES[(index + 1) % MOVE_HINT_MODES.length];
+}
+
 function setOption(name, value) {
+  if (MOVE_HINT_OPTIONS.includes(name)) value = normalizeHintMode(value, 'off');
   state.opts[name] = value;
   if (name === 'bestReview' && value !== 'Disabled') {
-    for (const option of LIVE_MOVE_OPTIONS) state.opts[option] = false;
-  } else if (value && LIVE_MOVE_OPTIONS.includes(name)) {
+    for (const option of MOVE_HINT_OPTIONS) {
+      if (state.opts[option] === 'on') state.opts[option] = 'opponent';
+    }
+  } else if (MOVE_HINT_OPTIONS.includes(name) && value === 'on') {
     state.opts.bestReview = 'Disabled';
   }
 }
@@ -773,6 +796,19 @@ function bestReviewActive() {
   return !study && state.opts.bestReview !== 'Disabled';
 }
 
+function isOpponentTurn(fen) {
+  const playerColor = state.game?.info?.playerColor;
+  if (!fen || !playerColor) return false;
+  const sideToMove = fen.split(' ')[1] === 'w' ? 'white' : 'black';
+  return sideToMove !== playerColor;
+}
+
+function hintVisible(mode, review, opponentTurn) {
+  if (mode === 'off') return false;
+  if (mode === 'opponent') return opponentTurn;
+  return !review;
+}
+
 function bestReviewPosition(idx) {
   const game = state.game;
   const prev = game?.plies[idx - 1];
@@ -817,7 +853,7 @@ function pumpEngine() {
     }
   }
   const { depth } = state.opts;
-  const multipv = Math.max(state.opts.multipv, state.opts.alts ? 3 : 1);
+  const multipv = Math.max(state.opts.multipv, state.opts.alts !== 'off' ? 3 : 1);
   if (want(viewFen, depth, multipv)) return start(viewFen, depth, multipv);
   for (let i = (game?.plies.length || 0) - 1; i >= 0; i--) {
     const p = game.plies[i];
@@ -1981,11 +2017,19 @@ function renderControls() {
   const reviewBadge = el.bestReview.querySelector('span');
   if (reviewBadge) reviewBadge.textContent = state.opts.bestReview === 'My slips' ? '?!' : '??';
   el.bestReview.disabled = !state.analysis;
-  el.bestToggle.classList.toggle('on', state.opts.arrow);
-  el.bestToggle.setAttribute('aria-pressed', String(state.opts.arrow));
+  const bestLabel = `Best · ${MOVE_HINT_LABELS[state.opts.arrow]}`;
+  el.bestToggle.setAttribute('aria-label', bestLabel);
+  el.bestToggle.title = `${bestLabel} (B)`;
+  el.bestToggle.classList.toggle('on', state.opts.arrow === 'on');
+  el.bestToggle.classList.toggle('opp', state.opts.arrow === 'opponent');
+  el.bestToggle.setAttribute('aria-pressed', String(state.opts.arrow !== 'off'));
   el.bestToggle.disabled = !state.analysis;
-  el.altToggle.classList.toggle('on', state.opts.alts);
-  el.altToggle.setAttribute('aria-pressed', String(state.opts.alts));
+  const altLabel = `2nd/3rd · ${MOVE_HINT_LABELS[state.opts.alts]}`;
+  el.altToggle.setAttribute('aria-label', altLabel);
+  el.altToggle.title = `${altLabel} (2)`;
+  el.altToggle.classList.toggle('on', state.opts.alts === 'on');
+  el.altToggle.classList.toggle('opp', state.opts.alts === 'opponent');
+  el.altToggle.setAttribute('aria-pressed', String(state.opts.alts !== 'off'));
   el.altToggle.disabled = !state.analysis;
   el.tacticsToggle.classList.toggle('on', state.opts.tactics);
   el.legendToggle.hidden = !state.opts.tactics;
@@ -2043,17 +2087,22 @@ function renderAnalysis(ply, idx) {
   const isSlip = ['inaccuracy', 'mistake', 'blunder'].includes(badKind);
   const showReview = prevEval?.depth >= SWEEP_DEPTH && (opts.bestReview === 'All my moves' ||
     ((t || e?.depth >= SWEEP_DEPTH) && ((opts.bestReview === 'My blunders' && badKind === 'blunder') || (opts.bestReview === 'My slips' && isSlip))));
+  const opponentTurn = isOpponentTurn(ply.fen);
   const reviewMove = showReview && prevEval.lines[0]?.pv[0];
   if (reviewMove) {
     arrows.push({ uci: castleFix(prev.fen, reviewMove), color: BEST_COLOR, width: 0.17, opacity: 0.8 });
   }
-  if (!review && !t && best) {
-    if (opts.alts) {
+  if (!t && best) {
+    if (hintVisible(opts.alts, review, opponentTurn)) {
+      const altColor = opts.alts === 'opponent' ? OPP_BEST_COLOR : BEST_COLOR;
       for (const line of e.lines.slice(1, 3)) {
-        if (line) arrows.push({ uci: line.pv[0], color: BEST_COLOR, width: 0.11, opacity: 0.5, label: dropLabel(best, line, s) });
+        if (line) arrows.push({ uci: line.pv[0], color: altColor, width: 0.11, opacity: 0.5, label: dropLabel(best, line, s) });
       }
     }
-    if (opts.arrow) arrows.push({ uci: best.pv[0], color: BEST_COLOR, width: 0.17, opacity: 0.8 });
+    if (hintVisible(opts.arrow, review, opponentTurn)) {
+      const bestColor = opts.arrow === 'opponent' ? OPP_BEST_COLOR : BEST_COLOR;
+      arrows.push({ uci: best.pv[0], color: bestColor, width: 0.17, opacity: 0.8 });
+    }
   }
 
   // Who is winning, then the engine's lines
@@ -2062,7 +2111,7 @@ function renderAnalysis(ply, idx) {
     : chances == null ? 'Thinking…' : `${describeAdvantage(chances)} (${fmtEval(best)})`;
   let html = `<div class="head"><span class="adv">${summary}</span><span>${t || !depth ? '' : `Stockfish 16 · depth ${depth}`}</span></div>`;
   if (reviewMove) html += `<div class="note">Best was <b>${esc(toSan(prev.fen, reviewMove))}</b>.</div>`;
-  if (!review && opts.lines && !t) {
+  if ((!review || opponentTurn) && opts.lines && !t) {
     (e?.lines || []).slice(0, opts.multipv).forEach((line, j) => {
       if (!line) return;
       const drop = j && best ? `<span class="drop" title="Compared with the best move">${dropLabel(best, line, s)}</span>` : '';
@@ -2225,6 +2274,7 @@ function tallyHtml() {
 }
 
 const BEST_COLOR = '#2f7fd8';
+const OPP_BEST_COLOR = '#d44b3e';
 const TACTIC_COLOR = {
   mate: '#8e1b1b', fork: '#e91e63', skewer: '#3949ab', hanging: '#e58f2a', removal: '#6d4c41',
   discovered: '#ef6c00', trade: '#2e9d57', pin: '#00a3a3', pressure: '#546e7a',
@@ -3201,14 +3251,19 @@ function toggleOpt(name) {
   saveOpts();
   scheduleRender();
 }
-el.bestToggle.onclick = () => toggleOpt('arrow');
+function cycleHintOpt(name) {
+  setOption(name, nextHintMode(name));
+  saveOpts();
+  scheduleRender();
+}
+el.bestToggle.onclick = () => cycleHintOpt('arrow');
 el.bestReview.onclick = () => {
   const index = BEST_REVIEW_MODES.indexOf(state.opts.bestReview);
   setOption('bestReview', BEST_REVIEW_MODES[(index + 1) % BEST_REVIEW_MODES.length]);
   saveOpts();
   scheduleRender();
 };
-el.altToggle.onclick = () => toggleOpt('alts');
+el.altToggle.onclick = () => cycleHintOpt('alts');
 el.tacticsToggle.onclick = () => toggleOpt('tactics');
 function applyBlind() {
   $('board').classList.toggle('blind', state.blind);
@@ -3230,7 +3285,7 @@ el.worst.addEventListener('click', (e) => {
 el.settings.addEventListener('change', (e) => {
   const input = e.target.closest('[data-opt]');
   if (!input) return;
-  setOption(input.dataset.opt, input.type === 'checkbox' ? input.checked : +input.value);
+  setOption(input.dataset.opt, input.type === 'checkbox' ? input.checked : MOVE_HINT_OPTIONS.includes(input.dataset.opt) ? input.value : +input.value);
   saveOpts();
   renderedMoves.version = -1;  // redraw the move symbols
   scheduleRender();
