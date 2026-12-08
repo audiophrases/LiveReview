@@ -19,7 +19,7 @@ const ENGINE_KEY = 'livewatch.engine';
 const SOUND_KEY = 'livewatch.sound';
 const BLIND_KEY = 'livewatch.blind';
 const OPTS_KEY = 'livewatch.opts';
-const BEST_REVIEW_MODES = ['Disabled', 'All my moves', 'My blunders'];
+const BEST_REVIEW_MODES = ['Disabled', 'All my moves', 'My slips', 'My blunders'];
 const LIVE_MOVE_OPTIONS = ['arrow', 'alts', 'lines'];
 const SWEEP_DEPTH = 12;  // every position, two lines, for the move symbols
 const SWEEP_LINES = 2;
@@ -812,7 +812,7 @@ function pumpEngine() {
   if (bestReviewActive()) {
     const prev = bestReviewPosition(currentIndex());
     if (prev && want(prev.fen, SWEEP_DEPTH, SWEEP_LINES)) return start(prev.fen, SWEEP_DEPTH, SWEEP_LINES);
-    if (prev && state.opts.bestReview === 'My blunders' && want(viewFen, SWEEP_DEPTH, SWEEP_LINES)) {
+    if (prev && (state.opts.bestReview === 'My blunders' || state.opts.bestReview === 'My slips') && want(viewFen, SWEEP_DEPTH, SWEEP_LINES)) {
       return start(viewFen, SWEEP_DEPTH, SWEEP_LINES);
     }
   }
@@ -1977,6 +1977,9 @@ function renderControls() {
   el.bestReview.title = `${reviewLabel} (A)`;
   el.bestReview.classList.toggle('on', state.opts.bestReview !== 'Disabled');
   el.bestReview.classList.toggle('blunder', state.opts.bestReview === 'My blunders');
+  el.bestReview.classList.toggle('slip', state.opts.bestReview === 'My slips');
+  const reviewBadge = el.bestReview.querySelector('span');
+  if (reviewBadge) reviewBadge.textContent = state.opts.bestReview === 'My slips' ? '?!' : '??';
   el.bestReview.disabled = !state.analysis;
   el.bestToggle.classList.toggle('on', state.opts.arrow);
   el.bestToggle.setAttribute('aria-pressed', String(state.opts.arrow));
@@ -2036,8 +2039,10 @@ function renderAnalysis(ply, idx) {
   const review = bestReviewActive();
   const prev = review ? bestReviewPosition(idx) : null;
   const prevEval = prev && evals.get(prev.fen);
+  const badKind = classify(idx);
+  const isSlip = ['inaccuracy', 'mistake', 'blunder'].includes(badKind);
   const showReview = prevEval?.depth >= SWEEP_DEPTH && (opts.bestReview === 'All my moves' ||
-    ((t || e?.depth >= SWEEP_DEPTH) && classify(idx) === 'blunder'));
+    ((t || e?.depth >= SWEEP_DEPTH) && ((opts.bestReview === 'My blunders' && badKind === 'blunder') || (opts.bestReview === 'My slips' && isSlip))));
   const reviewMove = showReview && prevEval.lines[0]?.pv[0];
   if (reviewMove) {
     arrows.push({ uci: castleFix(prev.fen, reviewMove), color: BEST_COLOR, width: 0.17, opacity: 0.8 });

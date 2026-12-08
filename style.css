@@ -466,6 +466,7 @@ a { color: var(--accent); }
 .theme-toggle { display: inline-grid; place-items: center; width: 34px; padding-inline: 0; font: 21px/1 "Segoe UI Symbol", sans-serif; }
 #bestReview span { display: none; }
 #bestReview.blunder span { display: inline; color: light-dark(#b12b29, #ff827e); font-weight: 750; }
+#bestReview.slip span { display: inline; color: light-dark(#c2620a, #ffb057); font-weight: 750; }
 .controls button:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------- alternatives, tactics, blunder previews ---------- */
